@@ -4,6 +4,9 @@ ARG PYTORCH_DEPS=https://download.pytorch.org/whl/cpu
 ARG PYTHON_VERSION=3.12
 ARG MAMBA_DOCKERFILE_ACTIVATE=1  # (otherwise python will not be found)
 
+ENV NVIDIA_VISIBLE_DEVICES all
+ENV NVIDIA_DRIVER_CAPABILITIES graphics,utility,compute,display,video
+
 # Install micromamba env and dependencies
 RUN micromamba install -n base -y python=$PYTHON_VERSION && \
     micromamba clean --all --yes
