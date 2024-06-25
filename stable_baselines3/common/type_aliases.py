@@ -65,6 +65,15 @@ class DictReplayBufferSamples(NamedTuple):
     rewards: th.Tensor
     discounts: th.Tensor | None = None
 
+class InfoDictReplayBufferSamples(NamedTuple):
+    observations: TensorDict
+    actions: th.Tensor
+    next_observations: TensorDict
+    dones: th.Tensor
+    rewards: th.Tensor
+    infos: np.ndarray
+    batch_indices: np.ndarray
+    env_indices: np.ndarray
 
 class RolloutReturn(NamedTuple):
     episode_timesteps: int
