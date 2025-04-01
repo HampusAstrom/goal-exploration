@@ -19,6 +19,7 @@ def evaluate_policy(
     reward_threshold: float | None = None,
     return_episode_rewards: bool = False,
     warn: bool = True,
+    seed: Union[int, None] = None,
 ) -> tuple[float, float] | tuple[list[float], list[int]]:
     """
     Runs the policy for ``n_eval_episodes`` episodes and outputs the average return
@@ -85,7 +86,7 @@ def evaluate_policy(
 
     current_rewards = np.zeros(n_envs)
     current_lengths = np.zeros(n_envs, dtype="int")
-    observations = env.reset()
+    observations = env.reset(seed=seed)
     states = None
     episode_starts = np.ones((env.num_envs,), dtype=bool)
     while (episode_counts < episode_count_targets).any():
