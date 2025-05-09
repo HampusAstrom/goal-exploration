@@ -1,4 +1,4 @@
-from typing import Any
+from typing import Any, Union
 
 import torch as th
 from gymnasium import spaces
@@ -35,8 +35,8 @@ class QNetwork(BasePolicy):
         action_space: spaces.Discrete,
         features_extractor: BaseFeaturesExtractor,
         features_dim: int,
-        net_arch: list[int] | None = None,
-        activation_fn: type[nn.Module] = nn.ReLU,
+        net_arch: list[int] | dict | None = None,
+        activation_fn: Type[nn.Module] = nn.ReLU,
         normalize_images: bool = True,
     ) -> None:
         super().__init__(
