@@ -1,3 +1,13 @@
+# This repo os a fork from Stable Baselines3
+
+This work is published here: https://openreview.net/pdf?id=RfJbVuHCgx
+
+More detailed instructions for how to run and play around with the code to come.
+
+The wrapper can be found in goal_wrapper.py, and the main script I have for running
+it is found in goal_wrapper_run.py
+
+
 <!-- [![pipeline status](https://gitlab.com/araffin/stable-baselines3/badges/master/pipeline.svg)](https://gitlab.com/araffin/stable-baselines3/-/commits/master) -->
 [![CI](https://github.com/DLR-RM/stable-baselines3/workflows/CI/badge.svg)](https://github.com/DLR-RM/stable-baselines3/actions/workflows/ci.yml)
 [![Documentation Status](https://readthedocs.org/projects/stable-baselines/badge/?version=master)](https://stable-baselines3.readthedocs.io/en/master/?badge=master) [![coverage report](https://gitlab.com/araffin/stable-baselines3/badges/master/coverage.svg)](https://github.com/DLR-RM/stable-baselines3/actions/workflows/ci.yml)
