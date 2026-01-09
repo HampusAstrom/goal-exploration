@@ -49,7 +49,7 @@ def get_past_runs(sweep_ids = None,
     for run in runs:
         ids.append(run.id)
 
-    return {"all": ids}
+    return ids
 
     # sweeps = api.project(name=project, entity=entity).sweeps()
 
@@ -73,10 +73,6 @@ def get_past_runs(sweep_ids = None,
 
 
 def main():
-    # as a test I don't trust it, so make a partial func to give
-    func = partial(train,
-                   )
-
     with wandb.init() as run:
         conf = run.config
         pprint(conf)
@@ -98,7 +94,7 @@ goal_conf_to_permute = dict(
     dist_decay=[2],
 )
 
-env_id = "SparsePendulumEnv-v1" # "MountainCar-v0" # "Acrobot-v1" # "MountainCar-v0" "CliffWalking-v0" "PathologicalMountainCar-v1.1" # "FrozenLake-v1" "PathologicalMountainCar-v1.1" "SparsePendulumEnv-v1"
+env_id = "PathologicalMountainCar-v1.1" # "SparsePendulumEnv-v1" # "MountainCar-v0" # "Acrobot-v1" # "MountainCar-v0" "CliffWalking-v0" "PathologicalMountainCar-v1.1" # "FrozenLake-v1" "PathologicalMountainCar-v1.1" "SparsePendulumEnv-v1"
 # TODO get updated gym envs with cliffwalking v1
 
 env_params_override = dict(
@@ -171,9 +167,11 @@ goal_selection_params=parameters["goal_selection_params"]["parameters"] # should
 #algo_kwargs["tau"] = dict(min=0.1, max=1.0)
 # try tau later too
 
-parameters["n_sampled_goal"] = dict(min=0, max=100)
-parameters["baseline_override"] = dict(values=["uniform-goal", "grid-novelty"])
-parameters["range_as_goal"] = dict(value=True)
+# parameters["n_sampled_goal"] = dict(min=0, max=100)
+# parameters["baseline_override"] = dict(values=["uniform-goal"]) # "uniform-goal", "grid-novelty"
+# parameters["range_as_goal"] = dict(value=True)
+# goal_selection_params["fraction_random"] = dict(min=0, max=1, distribution="uniform")
+# goal_selection_params["dist_decay"] = dict(min=1, max=4)
 
 policy_kwargs["net_arch"] = dict(values=[[64, 64], [128, 128],[128, 128, 128], [256, 256], [256, 256, 256]])
 
@@ -188,9 +186,6 @@ algo_kwargs["learning_starts"] = dict(min=1000, max=100_000)
 algo_kwargs["target_update_interval"] = dict(min=10, max=5000)
 algo_kwargs["tau"] = dict(min=0.01, max=1.0)
 
-goal_selection_params["fraction_random"] = dict(min=0, max=1, distribution="uniform")
-goal_selection_params["dist_decay"] = dict(min=1, max=4)
-
 base_path = "./output/wrapper/"
 
 # check so that all envs use same algo
@@ -202,9 +197,36 @@ if "values" in parameters["env_id"]:
         raise ValueError("Listed environments need different algorithms!")
     algo = algos.pop()
 elif "value" in parameters["env_id"]:
-    algo = algo_for_env(parameters["env_id"])
+    algo = algo_for_env(parameters["env_id"]["value"])
 else:
     raise ValueError("No or wrongly listed env_id")
+
+# we can't optimize for goal with base-rl
+# be careful to optimize for both at the same time...
+strategies = parameters["baseline_override"]
+strats = []
+if "value" in strategies:
+    strats.append(strategies["value"])
+
+if "values" in strategies:
+    strats += strategies["values"]
+
+if "base-rl" in strats:
+    if len(strats) > 1: # TODO make better check for wrong set of strats
+        raise ValueError("Unclear what metric to optimize for, base and GC might be in same")
+    metric=dict(
+        name="meta_eval/meta_value",
+        goal="minimize",
+        # could add target here
+    )
+elif "uniform-goal" in strats or "grid-novelty" in strats:
+    metric=dict(
+        name="meta_eval/goal_success_rate_punish_expode", # "meta_eval/meta_value",
+        goal="maximize", # "miminize",
+        # could add target here
+    )
+else:
+    raise ValueError("No valid strategy selected")
 
 pprint(parameters)
 
@@ -217,13 +239,7 @@ window = 10
 
 sweep_conf=dict(
     method="bayes",
-    metric=dict(
-        name="meta_eval/goal_success_rate_punish_expode", # "meta_eval/meta_value"
-        goal="maximize", # maximize
-        # could add target here
-    ),
-    # TODO insert params_to_permute here, converted to non-single values
-    # as inital try of conf
+    metric = metric,
     parameters=parameters,
 )
 
@@ -236,7 +252,14 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('-t', '--test_run', action='store_true')
     parser.add_argument('-n', '--no_prior_runs', action='store_true')
+    parser.add_argument('-e', '--entity') # for grabbing old runs
+    parser.add_argument('-p', '--project') # for grabbing old runs
     args = parser.parse_args()
+
+
+    # entity = "hampus-astrom-lund-university",
+    # project = "MountainCar-v0|max_episode_steps[1000]|test_run",
+    # metric = "meta_eval/goal_success_rate_punish_expode",
 
     pprint(sweep_conf)
 
@@ -250,26 +273,35 @@ if __name__ == '__main__':
     if args.test_run:
         proj_name += "|test_run"
 
-    # TODO get and add list of prior runs here
-    prior_runs = []
     if not args.no_prior_runs:
-        prior_run_ids = get_past_runs()
+        gpr_params = {"metric": metric["name"]} # TODO give right params for env_id etc here
+        if args.entity is not None:
+            gpr_params["entity"] = args.entity
+        if args.project is not None:
+            gpr_params["project"] = args.project
+        prior_run_ids = get_past_runs(**gpr_params)
+    else:
+        prior_run_ids = []
+
+
+    print(f"Project name for sweep: {proj_name}")
+    text = "Start sweep"
+    if not args.no_prior_runs:
         pprint(prior_run_ids)
-        for key, val in prior_run_ids.items():
-            prior_runs += val
+        print(f"Found {len(prior_run_ids)} prior runs with valid {metric["name"]}")
+        text += " with these priors"
 
-    pprint(f"Project name for sweep: {proj_name}")
-    pprint(prior_runs)
-
-    if not confirm():
+    if not confirm(text=text):
         exit()
 
     sweep_id = wandb.sweep(sweep=sweep_conf,
                            project=proj_name,
-                           prior_runs=prior_runs,
+                           prior_runs=prior_run_ids,
                            )
 
     print(f"Sweep id: {sweep_id}")
+    print("Start each agent with :")
+    print(f"python agent_run.py \"{proj_name}\" {sweep_id}")
 
     # wandb.agent(sweep_id,
     #             function=main,)
