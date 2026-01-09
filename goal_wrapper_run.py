@@ -36,6 +36,7 @@ from goal_wrapper import GoalWrapper, FiveXGoalSelection, OrderedGoalSelection, 
 
 from sparse_pendulum import SparsePendulumEnv
 from pathological_mc import PathologicalMountainCarEnv
+from pathological_cont_mc import PathologicalContinuousMountainCarEnv
 
 def stack(arrays, axis=0, out=None, *, dtype=None, casting="same_kind"):
     arrays_test = [np.asanyarray(arr) for arr in arrays]
@@ -168,6 +169,7 @@ def train(base_path: str = "./data/wrapper/",
     n_eval_envs = 5
 
     if env_id == "PathologicalMountainCar-v1.1" or \
+        env_id == "PathologicalContinuousMountainCar-v1.0" or \
         env_id == "CliffWalking-v0":
         eval_freq = 5_000 #50_000 for patho MC and Cliffwalk, at least with goals
     elif env_id == "FrozenLake-v1":
@@ -191,7 +193,8 @@ def train(base_path: str = "./data/wrapper/",
 
     if env_id == "SparsePendulumEnv-v1":
         env_params_default = pend_env_params
-    elif env_id == "PathologicalMountainCar-v1.1":
+    elif env_id == "PathologicalMountainCar-v1.1" or \
+        env_id == "PathologicalContinuousMountainCar-v1.0":
         env_params_default = pathmc_env_params
     elif env_id == "FrozenLake-v1":
         env_params_default = frozen_env_params
@@ -429,7 +432,8 @@ def train(base_path: str = "./data/wrapper/",
         # algo = SACwithICM
         if baseline_override in ["base-rl", "curious"]: # TODO this looks wrong, I don't think i use "curious" yet
             algo = SAC
-    elif env_id == "PathologicalMountainCar-v1.1":
+    elif env_id == "PathologicalMountainCar-v1.1" or \
+        env_id == "PathologicalContinuousMountainCar-v1.0":
         fixed_goal = lambda obs: np.array([-1.70, -0.02,])
         few_goals = [fixed_goal,
                      lambda obs: np.array([0.6, 0.02,])]
@@ -484,9 +488,8 @@ def train(base_path: str = "./data/wrapper/",
                          [-7.85424886e-01, -1.35230819e-03, -2.13653274e-01, -5.12745173e-04],]
         coord_names = ["xpos", "velocity"]
         algo = DQN
-        # algo = DQNwithICM # TODO we are not using ICM now, don't use it in any? or start using again?
-        if baseline_override in ["base-rl", "curious", "uniform-goal", "grid-novelty"]: # TODO this looks wrong, I don't think i use "curious" yet
-            algo = DQN
+        if env_id == "PathologicalContinuousMountainCar-v1.0":
+            algo = SAC
     elif env_id == "FrozenLake-v1":
         # TODO make and shift when running with 8x8
         fixed_goal = lambda obs: np.array([15])
@@ -1060,7 +1063,8 @@ def train(base_path: str = "./data/wrapper/",
         # hacky extra info to be able to read monitor data instead of evaluation.npz
         # as it has the wrong metric (raw reward instead of both that and if applicable
         # success rate)
-        if env_id == "PathologicalMountainCar-v1.1":
+        if env_id == "PathologicalMountainCar-v1.1" or \
+            env_id == "PathologicalContinuousMountainCar-v1.0":
             fp.write('eval_logs 5\n')
             fp.write('eval_logsfew 2\n')
             fp.write('eval_logsmany 5\n')
@@ -1215,39 +1219,72 @@ if __name__ == '__main__':
     # )
 
     goal_conf_to_permute = {"grid_size": [100],
-                            "fraction_random": [0.01], # 0.01
+                            "fraction_random": [0.2], # 0.01
                             #"target_success_rate": [0.75], # turn on if intermediate instead of novelty # 0.75
-                            "dist_decay": [2],
+                            "dist_decay": [4],
                             }
 
-    env_id = "SparsePendulumEnv-v1" # "Acrobot-v1" # "MountainCar-v0" "CliffWalking-v0" "PathologicalMountainCar-v1.1" # "FrozenLake-v1" "PathologicalMountainCar-v1.1" "SparsePendulumEnv-v1"
+    # env_id = "PathologicalMountainCar-v1.1" # "Acrobot-v1" # "MountainCar-v0" "CliffWalking-v0" "PathologicalMountainCar-v1.1" # "FrozenLake-v1" "PathologicalMountainCar-v1.1" "SparsePendulumEnv-v1"
     #env_id = "MountainCar-v0"
+    env_id = "PathologicalContinuousMountainCar-v1.0"
     # TODO get updated gym envs with cliffwalking v1
 
-    env_params_override = {#"max_episode_steps": [1000],
+    expected_algo = algo_for_env(env_id=env_id)
+
+    env_params_override = {"max_episode_steps": [1000],
                            }
 
-    policy_kwargs_to_permute=dict(
-        net_arch=[[128, 128],] # [80], [32, 32],[128, 128], [64, 64], [64, 64, 64],
-    )
+    if expected_algo == DQN:
+        policy_kwargs_to_permute=dict(
+            net_arch=[[256, 256, 256],] # [80], [32, 32],[128, 128], [64, 64], [64, 64, 64],
+        )
 
-    algo_kwargs_to_permute = dict(
-        policy_kwargs=named_permutations(policy_kwargs_to_permute),
-        learning_rate=[2e-3,], #1e-3
-        batch_size=[256], # 256
-        buffer_size=[100_000,], # also try 400_000
-        target_update_interval=[4500], # 10,100,200,500,1000
-        gamma=[0.99,], # 0.95, 0.99,0.999
-        exploration_fraction=[0.85,], # 0.5,0.2,0.1
-        exploration_initial_eps=[0.35], # 1,0.1,0.01,
-        exploration_final_eps=[0.001],
-        train_freq=[15,], # 1,3,10,30
-        double_dqn=[True],
-        learning_starts=[1_000], # 500,1000,3000,10_000
-        #tau=[0.2,0.3], # 1.0, 0.5, 0.1
-    )
+        algo_kwargs_to_permute = dict(
+            policy_kwargs=named_permutations(policy_kwargs_to_permute),
+            learning_rate=[4.5e-3,], #1e-3
+            batch_size=[2048], # 256
+            buffer_size=[900_000,], # also try 100_000
+            target_update_interval=[250], # also try 300
+            gamma=[0.99,], # 0.95, 0.99,0.999
+            exploration_fraction=[0.6,], # 0.5,0.2,0.1
+            exploration_initial_eps=[0.85], # 1,0.1,0.01,
+            exploration_final_eps=[0.05],
+            train_freq=[75,], # 1,3,10,30
+            double_dqn=[True],
+            learning_starts=[20_000], # 500,1000,3000,10_000
+            tau=[0.6], # 1.0, 0.5, 0.1
+        )
+    elif expected_algo == SAC:
+        policy_kwargs_to_permute=dict(
+            net_arch=[[256, 256, 256],] # [80], [32, 32],[128, 128], [64, 64], [64, 64, 64],
+        )
 
-    params_to_permute = {"experiments": [5],
+        algo_kwargs_to_permute = dict(
+            policy_kwargs=named_permutations(policy_kwargs_to_permute),
+            learning_rate=[2.5e-3,], #1e-3
+            batch_size=[2048], # 256
+            buffer_size=[100_000,], # also try 100_000
+            target_update_interval=[250], # also try 300
+            gamma=[0.99,], # 0.95, 0.99,0.999
+            train_freq=[75,], # 1,3,10,30
+            learning_starts=[20_000], # 500,1000,3000,10_000
+            tau=[0.5], # 1.0, 0.5, 0.1
+            # "use_sde",
+            # "sde_sample_freq",
+            # "use_sde_at_warmup",
+            # "log_std_init",
+            # "use_expln",
+            # "clip_mean",
+            # "n_critics",
+            # "share_features_extractor",
+            # "action_noise",
+            # "ent_coef",
+            # "target_entropy",
+        )
+    else:
+        raise ValueError(f"No params specified for expected algorithm {expected_algo}")
+
+    params_to_permute = {"experiments": [25],
                          "env_id": [env_id],
                          "fixed_goal_fraction": [0.0],
                          "device": ["cpu"],
@@ -1261,10 +1298,10 @@ if __name__ == '__main__':
                          # TODO reward_func is replaced with a pure term or reselect param
                          # but we also need one for reward eval and handle it's relation to
                          # goal selection methods
-                         "baseline_override": ["uniform-goal"], # ["uniform-goal", "uniform-goal", "grid-novelty"] [None]  # should be if not doing baseline None
+                         "baseline_override": ["uniform-goal"], # ["base-rl", "uniform-goal", "grid-novelty"] [None]  # should be if not doing baseline None
                          "range_as_goal": [True], # only works with uniform goal selection for now
                          #"algo_override": [PPO],
-                         "n_sampled_goal": [4],
+                         "n_sampled_goal": [40],
                          "t2g_ratio": [(1, "raw")], #first part ratio, last "raw" if raw or "her" on top of her ratio
                          }
 
