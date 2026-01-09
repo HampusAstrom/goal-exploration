@@ -2,6 +2,7 @@ import gymnasium as gym
 from gymnasium.utils import play
 
 from pathological_mc import PathologicalMountainCarEnv
+from pathological_cont_mc import PathologicalContinuousMountainCarEnv
 
 
 def compute_metrics(obs_t, obs_tp, action, reward, terminated, truncated, info):
@@ -15,7 +16,8 @@ if False:
 else:
     callback = None
 
-env = play.play(gym.make('PathologicalMountainCar-v1.1',
+env = play.play(gym.make(#'PathologicalMountainCar-v1.1',
+                         'PathologicalContinuousMountainCar-v1.0',
                          render_mode='rgb_array',
                          terminate=True).env,
                 zoom=2,
