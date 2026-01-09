@@ -457,7 +457,7 @@ class WeightsAndBiasesOutputFormat(KVWriter):
         # not using folder yet... since run is premade before...
         self.run = run
 
-    def write(self, key_values: Dict[str, Any], key_excluded: Dict[str, Tuple[str, ...]], step: int = 0) -> None:
+    def write(self, key_values: dict[str, Any], key_excluded: dict[str, tuple[str, ...]], step: int = 0) -> None:
         assert not self.run._is_finished, "WandD run is finished, please re-create or restart."
         to_log_dict = {}
         for (key, value), (_, excluded) in zip(sorted(key_values.items()), sorted(key_excluded.items())):

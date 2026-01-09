@@ -967,7 +967,7 @@ class ContinuousCritic(BaseModel):
         for idx in range(n_critics):
             q_net_list = create_mlp(features_dim + action_dim, 1, net_arch, activation_fn)
             if out_act_fn is not None: # use nn.Sigmoid() for GCRL
-                q_net = nn.Sequential(*q_net, out_act_fn)
+                q_net = nn.Sequential(*q_net_list, out_act_fn)
             else:
                 q_net = nn.Sequential(*q_net_list)
             self.add_module(f"qf{idx}", q_net)
@@ -1108,7 +1108,7 @@ class ICM(BaseModel):
 
         return ri, forward_loss, inverse_loss
 
-    def _get_constructor_parameters(self) -> Dict[str, Any]:
+    def _get_constructor_parameters(self) -> dict[str, Any]:
         data = super()._get_constructor_parameters()
 
         # TODO make sure this is right!

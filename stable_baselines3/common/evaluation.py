@@ -20,7 +20,7 @@ def evaluate_policy(
     reward_threshold: float | None = None,
     return_episode_rewards: bool = False,
     warn: bool = True,
-    seed: Union[int, None] = None,
+    seed: int | None = None,
 ) -> tuple[float, float] | tuple[list[float], list[int]]:
     """
     Runs the policy for ``n_eval_episodes`` episodes and outputs the average return

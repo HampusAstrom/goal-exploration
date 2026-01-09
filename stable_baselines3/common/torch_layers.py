@@ -115,7 +115,7 @@ class ResBlock(nn.Module):
 def create_mlp(
     input_dim: int,
     output_dim: int,
-    net_arch: list[int] | Dict,
+    net_arch: list[int] | dict,
     activation_fn: type[nn.Module] = nn.ReLU,
     squash_output: bool = False,
     with_bias: bool = True,
@@ -152,7 +152,7 @@ def create_mlp(
     post_linear_modules = post_linear_modules or []
 
     modules = []
-    if isinstance(net_arch, Dict):
+    if isinstance(net_arch, dict):
         # making resnet inspired instead
         # TODO abort if not right elements in dict
         # res-block must start and end in same size

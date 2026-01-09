@@ -191,7 +191,7 @@ class HerReplayBuffer(DictReplayBuffer):
         #action: np.ndarray = None,
         #reward: np.ndarray = None,
         #done: np.ndarray = None,
-        infos: List[Dict[str, Any]] = None,
+        infos: list[dict[str, Any]] = None,
     ) -> None:
         # TODO make rest of values replaceable if wanted
         #if obs is not None:

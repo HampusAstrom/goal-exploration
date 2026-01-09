@@ -385,7 +385,7 @@ class EvalCallback(EventCallback):
         render: bool = False,
         verbose: int = 1,
         warn: bool = True,
-        seed: Union[int, None] = None,
+        seed: int | None = None,
     ):
         super().__init__(callback_after_eval, verbose=verbose)
 
@@ -740,16 +740,16 @@ class MetaEvalCallback(BaseCallback):
     def __init__(self,
                  eval_func: Callable,
                  # list of strings indicating params of parent/object to look at
-                 vars_to_eval: Union[List[str], str],
+                 vars_to_eval: list[str] | str,
                  log_name: str,
                  window: int = None,
-                 log_path: Optional[str] = None,
+                 log_path: str | None = None,
                  log_val: bool = True,
                  log_best: str = None, # takes None (no), "+", "-",
                  step_of_bool: str = None, # takes None (no), "+", "-"
                  log_on_end_only: bool = False,
                  obj: Any = None, # override if not using data from parent
-                 callback: Optional[BaseCallback] = None,
+                 callback: BaseCallback | None = None,
                  slice_of_cb_list: slice = np.s_[:],
                  eval_freq: float = None,
                  verbose: int = 0,
