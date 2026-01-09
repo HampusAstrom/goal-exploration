@@ -418,7 +418,7 @@ def train(base_path: str = "./data/wrapper/",
 
                 return ret
 
-            fixed_goal = to_range_goal(fixed_goal)
+            fixed_goal = to_range_goal(fixed_goal)[0]
             few_goals = to_range_goal(few_goals)
             many_goals = to_range_goal(many_goals)
             max_goals = to_range_goal(max_goals)
@@ -673,8 +673,28 @@ def train(base_path: str = "./data/wrapper/",
 
         # call dedicated utility function: meta_eval_reward_quick_and_no_v_explode
         if True:
+            # per env func settings:
+            if env_id == "MountainCar-v0":
+                meta_eval_func_params = {} # defaults work here
+                if "max_episode_steps" in env_params:
+                    meta_eval_func_params["rew_range"][0] = -env_params["max_episode_steps"]
+            elif env_id == "PathologicalMountainCar-v1.1" or \
+                env_id == "PathologicalContinuousMountainCar-v1.0":
+                meta_eval_func_params = dict(rew_thresh=0, # should only happen when reaching hard goal (though not quickly)
+                                             init_v_thresh=300, # should be way over seen best dfr of 82
+                                             rew_range=[-200, 500], # rew_min, rew_max
+                                             )
+                if "max_episode_steps" in env_params:
+                    meta_eval_func_params["rew_range"][0] = -env_params["max_episode_steps"]
+            else:
+                raise ValueError(("meta_eval/meta_value potentially not setup "
+                                  "with correct meta_eval_func_params for "
+                                  f"env: {env_id}"))
+
+            print(meta_eval_func_params)
             meta_eval_n = "meta_eval/meta_value"
-            func = utils.meta_eval_reward_quick_and_no_v_explode
+            func = partial(utils.meta_eval_reward_quick_and_no_v_explode,
+                           **meta_eval_func_params)
             meta_callback = MetaEvalCallback(eval_func=func,
                                             vars_to_eval=["last_mean_reward",
                                                           "last_mean_initial_values",
@@ -1013,7 +1033,8 @@ def train(base_path: str = "./data/wrapper/",
     model_path = os.path.join(base_path, options, experiment, 'final_model')
     model.save(model_path) # TODO this is probably no longer needed, but check first
 
-    if baseline_override in ["grid-novelty"]:
+    if False and baseline_override in ["grid-novelty"]:
+        # TODO get these stats back, but I don't have time to debug now
         np.savetxt(os.path.join(base_path, options, experiment,"n_shape"),
                    goal_selection.shape)
         if hasattr(goal_selection, "cell_size"):
@@ -1149,7 +1170,7 @@ def named_permutations(params_to_permute: dict):
         list.append(conf)
     return list
 
-def confirm():
+def confirm(text = None):
     """
     Ask user to enter Y or N (case-insensitive).
 
@@ -1158,7 +1179,10 @@ def confirm():
     """
     answer = ""
     while answer not in ["y", "n"]:
-        answer = input("Execute these experiments [Y/N]? ").lower()
+        if text:
+            answer = input(text + " [Y/N]? ").lower()
+        else:
+            answer = input("Execute these experiments [Y/N]? ").lower()
     return answer == "y"
 
 if __name__ == '__main__':

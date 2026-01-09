@@ -206,6 +206,7 @@ def filter_algo_kwargs_by_algo(dct: dict, algo: Union[str,BaseAlgorithm]):
 
     skip_list = []
     keep = specs[algo]
+    # create list of all unique params in other methods to filter away
     for key, lst in specs.items():
         if algo == key:
             continue
