@@ -74,6 +74,7 @@ class InfoDictReplayBufferSamples(NamedTuple):
     infos: np.ndarray
     batch_indices: np.ndarray
     env_indices: np.ndarray
+    discounts: th.Tensor | None = None
 
 class RolloutReturn(NamedTuple):
     episode_timesteps: int
