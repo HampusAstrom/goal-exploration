@@ -34,6 +34,9 @@ import yappi
 
 from goal_wrapper import GoalWrapper, FiveXGoalSelection, OrderedGoalSelection, GridNoveltySelection, FixedGoalSelection
 
+import gymnasium_robotics as gymr
+gym.register_envs(gymr)
+
 from sparse_pendulum import SparsePendulumEnv
 from pathological_mc import PathologicalMountainCarEnv
 from pathological_cont_mc import PathologicalContinuousMountainCarEnv
@@ -170,6 +173,8 @@ def train(base_path: str = "./data/wrapper/",
 
     if env_id == "PathologicalMountainCar-v1.1" or \
         env_id == "PathologicalContinuousMountainCar-v1.0" or \
+        env_id == "PointMaze_UMaze-v3" or \
+        env_id == "AntMaze_UMaze-v5" or \
         env_id == "CliffWalking-v0":
         eval_freq = 5_000 #50_000 for patho MC and Cliffwalk, at least with goals
     elif env_id == "FrozenLake-v1":
@@ -204,9 +209,12 @@ def train(base_path: str = "./data/wrapper/",
         env_params_default = {}
     elif env_id == "Acrobot-v1":
         env_params_default = {}
+    elif env_id == "PointMaze_UMaze-v3":
+        env_params_default = {}
+    elif env_id == "AntMaze_UMaze-v5":
+        env_params_default = {}
     else:
-        print("env without env params?")
-        exit()
+        raise ValueError("env without env params?")
 
     env_params = env_params_default | env_params_override
 
@@ -230,7 +238,7 @@ def train(base_path: str = "./data/wrapper/",
                 #+ str(goal_weight) + "goalrewardWeight_" \
                 #+ str(goal_range) + "goal_range_" \
 
-    if baseline_override in ["base-rl", "curious"]: # non-goal
+    if baseline_override in ["base-rl", "curious", "base-her-rl"]: # non-goal
         options = np.format_float_scientific(steps,trim="-",exp_digits=1) + "steps|" \
                 + baseline_override + "-baseline"
     else:                                           # shared goal additions
@@ -342,7 +350,7 @@ def train(base_path: str = "./data/wrapper/",
         # for clarity
         del conf_params["goal_selection_params"]
         del conf_params["fixed_goal_fraction"]
-    if baseline_override in ["base-rl", "curious"]:
+    if baseline_override in ["base-rl", "curious", "base-her-rl"]:
         del conf_params["goal_weight"]
     if algo_override is not None:
         conf_params["algo_override"] = conf_params["algo_override"].__name__
@@ -565,6 +573,15 @@ def train(base_path: str = "./data/wrapper/",
         coord_names = ["cos_theta1", "sin_theta1","cos_theta1", "sin_theta1","theta1dot","theta2dot"]
         algo = DQN
 
+    elif env_id == "PointMaze_UMaze-v3":
+        fixed_goal = lambda obs: "placeholder"
+        algo = SAC
+    elif env_id == "AntMaze_UMaze-v5":
+        fixed_goal = lambda obs: "placeholder"
+        algo = SAC
+    else:
+        raise ValueError(f"Goals and algo not speficified for env: {env_id}")
+
     if algo_override is not None:
         algo = algo_override
 
@@ -689,6 +706,11 @@ def train(base_path: str = "./data/wrapper/",
                                              )
                 if "max_episode_steps" in env_params:
                     meta_eval_func_params["rew_range"][0] = -env_params["max_episode_steps"]
+            elif env_id in ["PointMaze_UMaze-v3", "AntMaze_UMaze-v5"]:
+                meta_eval_func_params = dict(rew_thresh=0, # you get 1 for each goal reached, this means at least one reached
+                                             init_v_thresh=5, # TODO when we set the env to continuing_task=False after one goal it should never be over 1
+                                             rew_range=[0, 1], # rew_min, rew_max
+                                             )
             else:
                 raise ValueError(("meta_eval/meta_value potentially not setup "
                                   "with correct meta_eval_func_params for "
@@ -767,7 +789,7 @@ def train(base_path: str = "./data/wrapper/",
 
     eval_callback = setup_eval("fixed")
     # TODO replace all these checks with non-listed logic
-    if baseline_override != "base-rl":
+    if baseline_override not in ["base-rl", "base-her-rl"]:
         clist = setup_evalcallbacks_from_goal_list(max_goals, n_eval_episodes=1)
         clist.append(eval_callback)
         eval_callbacks = clist
@@ -778,7 +800,7 @@ def train(base_path: str = "./data/wrapper/",
     os.makedirs(eval_log_dir, exist_ok=True)
 
     # TODO replace all these checks with non-listed logic
-    if baseline_override in [None, "uniform-goal", "grid-novelty"]:
+    if baseline_override in [None, "uniform-goal", "grid-novelty", "base-her-rl"]:
         # only use HER buffer when training with goal
         policy = "MultiInputPolicy"
         algo_kwargs_add = {"replay_buffer_class": HerReplayBuffer,
@@ -794,6 +816,8 @@ def train(base_path: str = "./data/wrapper/",
     else:
         policy = "MlpPolicy"
         algo_kwargs_add = {}
+        if env_id in ["PointMaze_UMaze-v3", "AntMaze_UMaze-v5"]:
+            policy = "MultiInputPolicy"
 
     # setup algo_kwargs_default
     #policy_kwargs=dict(net_arch=[256, 256, 256],)
@@ -802,7 +826,7 @@ def train(base_path: str = "./data/wrapper/",
     policy_kwarg_defaults=dict(net_arch=[64, 64],)
     #policy_kwargs=dict(net_arch=[256, 256, 256, 256, 256, 256, 256, 256, 256],)
     #policy_kwargs=dict(net_arch={"res-block": [256, 256, 256, 256], "num_blocks": 4},)
-    if baseline_override != "base-rl":
+    if baseline_override not in ["base-rl", "base-her-rl"]:
         policy_kwarg_defaults["out_act_fn"] = nn.Sigmoid()
 
     # TODO make default from algo __init__ defaults first, then do any overrides
@@ -991,7 +1015,7 @@ def train(base_path: str = "./data/wrapper/",
 
     callbacks.append(wandb_callback)
 
-    if baseline_override != "base-rl":
+    if baseline_override not in ["base-rl", "base-her-rl"]:
         meta_eval_n = "meta_eval/goal_success_rate_punish_expode"
         # skip data from exteral reward evalcallback, wandb callback, and self
         func = utils.meta_eval_goals
@@ -1224,9 +1248,11 @@ if __name__ == '__main__':
                             "dist_decay": [4],
                             }
 
-    # env_id = "PathologicalMountainCar-v1.1" # "Acrobot-v1" # "MountainCar-v0" "CliffWalking-v0" "PathologicalMountainCar-v1.1" # "FrozenLake-v1" "PathologicalMountainCar-v1.1" "SparsePendulumEnv-v1"
-    #env_id = "MountainCar-v0"
-    env_id = "PathologicalContinuousMountainCar-v1.0"
+    env_id = "PathologicalMountainCar-v1.1" # "Acrobot-v1" # "MountainCar-v0" "CliffWalking-v0" "PathologicalMountainCar-v1.1" # "FrozenLake-v1" "PathologicalMountainCar-v1.1" "SparsePendulumEnv-v1"
+    # env_id = "MountainCar-v0"
+    # env_id = "PathologicalContinuousMountainCar-v1.0"
+    # env_id = "PointMaze_UMaze-v3"
+    # env_id = "AntMaze_UMaze-v5"
     # TODO get updated gym envs with cliffwalking v1
 
     expected_algo = algo_for_env(env_id=env_id)
