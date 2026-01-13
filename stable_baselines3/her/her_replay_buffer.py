@@ -469,7 +469,7 @@ class HerReplayBuffer(DictReplayBuffer):
         transition_indices = (transition_indices_in_episode + batch_ep_start) % self.buffer_size
 
         # TODO replace with something less hacky if possible
-        if self.env.get_attr("range_as_goal")[0]:
+        if self.env.has_attr("range_as_goal"):
             # If goals are ranges, not just points, we need to translate a point
             # from the episode to a range instead. In that case we should make
             # sure that 1) the goal is achieved in the end of them transition
